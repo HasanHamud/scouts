@@ -1,4 +1,5 @@
 import type { Activity, PublicNote, LeaderNote, UserRole, StoredCredentials } from './types';
+import { hashPassword, verifyPassword as verifyPasswordHash } from '../components/password-utils';
 
 const STORAGE_KEYS = {
   ACTIVITIES: 'scout_activities',
@@ -9,12 +10,25 @@ const STORAGE_KEYS = {
   CREDENTIALS: 'scout_credentials',
 } as const;
 
-// Default passwords (in production, these should be hashed and stored securely)
-const DEFAULT_PASSWORDS = {
-  admin: 'admin123',
-  groupLeader: 'leader123',
-  leaders: 'قادة123',
-};
+/**
+ * Pre-computed hashes for default passwords using PBKDF2
+ * Passwords:
+ * - Admin: 1123581321
+ * - عميد الفوج: 300200100
+ * - قادة: 100200300
+ */
+const DEFAULT_PASSWORD_HASHES = {
+  admin: '03e9f18de443f81e111bfe12c1c4929b98ae7a7ce0ddf08dd09e3d262a9f955f',
+  groupLeader: '40b38818c317cf70fe3f9206d13a117755de46073100e7497aa0ce69a77b6298',
+  leaders: '0a26d3e6d547f0fdf636a880006e303cf05b60d2034de776e474e750618b6146',
+} as const;
+
+// Salt values for each role (consistent for hashing)
+const ROLE_SALTS = {
+  admin: 'admin',
+  groupLeader: 'groupLeader',
+  leaders: 'leaders',
+} as const;
 
 // Generic storage helpers
 function getItem<T>(key: string, defaultValue: T): T {
@@ -132,32 +146,79 @@ export function generateEditToken(): string {
   return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
 }
 
-// Authentication
-export function getCredentials(): StoredCredentials {
-  const stored = getItem<StoredCredentials>(STORAGE_KEYS.CREDENTIALS, {});
+// Authentication - Stored credentials are now password hashes
+interface StoredPasswordHashes {
+  adminPasswordHash?: string;
+  groupLeaderPasswordHash?: string;
+  leadersPasswordHash?: string;
+}
+
+export function getCredentials(): StoredPasswordHashes {
+  const stored = getItem<StoredPasswordHashes>(STORAGE_KEYS.CREDENTIALS, {});
   return {
-    adminPassword: stored.adminPassword || DEFAULT_PASSWORDS.admin,
-    groupLeaderPassword: stored.groupLeaderPassword || DEFAULT_PASSWORDS.groupLeader,
-    leadersPassword: stored.leadersPassword || DEFAULT_PASSWORDS.leaders,
+    adminPasswordHash: stored.adminPasswordHash || DEFAULT_PASSWORD_HASHES.admin,
+    groupLeaderPasswordHash: stored.groupLeaderPasswordHash || DEFAULT_PASSWORD_HASHES.groupLeader,
+    leadersPasswordHash: stored.leadersPasswordHash || DEFAULT_PASSWORD_HASHES.leaders,
   };
 }
 
-export function updateCredentials(credentials: Partial<StoredCredentials>): void {
-  const current = getCredentials();
-  setItem(STORAGE_KEYS.CREDENTIALS, { ...current, ...credentials });
-}
-
-export function verifyPassword(role: 'Admin' | 'عميد الفوج' | 'قادة', password: string): boolean {
+export async function updatePassword(
+  role: 'Admin' | 'عميد الفوج' | 'قادة',
+  newPassword: string
+): Promise<void> {
   const credentials = getCredentials();
+  let hash: string;
+  
   switch (role) {
     case 'Admin':
-      return password === credentials.adminPassword;
+      hash = await hashPassword(newPassword, ROLE_SALTS.admin);
+      credentials.adminPasswordHash = hash;
+      break;
     case 'عميد الفوج':
-      return password === credentials.groupLeaderPassword;
+      hash = await hashPassword(newPassword, ROLE_SALTS.groupLeader);
+      credentials.groupLeaderPasswordHash = hash;
+      break;
     case 'قادة':
-      return password === credentials.leadersPassword;
-    default:
-      return false;
+      hash = await hashPassword(newPassword, ROLE_SALTS.leaders);
+      credentials.leadersPasswordHash = hash;
+      break;
+  }
+  
+  setItem(STORAGE_KEYS.CREDENTIALS, credentials);
+}
+
+export async function verifyPassword(
+  role: 'Admin' | 'عميد الفوج' | 'قادة',
+  password: string
+): Promise<boolean> {
+  const credentials = getCredentials();
+  
+  try {
+    switch (role) {
+      case 'Admin':
+        return await verifyPasswordHash(
+          password,
+          ROLE_SALTS.admin,
+          credentials.adminPasswordHash!
+        );
+      case 'عميد الفوج':
+        return await verifyPasswordHash(
+          password,
+          ROLE_SALTS.groupLeader,
+          credentials.groupLeaderPasswordHash!
+        );
+      case 'قادة':
+        return await verifyPasswordHash(
+          password,
+          ROLE_SALTS.leaders,
+          credentials.leadersPasswordHash!
+        );
+      default:
+        return false;
+    }
+  } catch (error) {
+    console.error('Password verification error:', error);
+    return false;
   }
 }
 
@@ -195,3 +256,6 @@ export function clearAuthSession(): void {
   localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
   setCurrentRole('public');
 }
+
+// Export default hashes for reference (useful for resetting passwords)
+export { DEFAULT_PASSWORD_HASHES };

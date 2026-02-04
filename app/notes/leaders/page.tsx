@@ -95,7 +95,7 @@ export default function LeadersNotesPage() {
     leaderRole: 'قائد' as LeaderRole,
     category: 'ملاحظة داخلية' as LeaderNoteCategory,
     priority: 'عادي' as LeaderNotePriority,
-    relatedActivityId: 'defaultActivityId', // Updated default value
+    relatedActivityId: 'defaultActivityId',
     content: '',
   });
 
@@ -126,7 +126,7 @@ export default function LeadersNotesPage() {
       leaderRole: 'قائد',
       category: 'ملاحظة داخلية',
       priority: 'عادي',
-      relatedActivityId: 'defaultActivityId', // Updated default value
+      relatedActivityId: 'defaultActivityId',
       content: '',
     });
   };

@@ -45,14 +45,15 @@ export function LoginDialog({ trigger }: LoginDialogProps) {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
 
-    // Small delay to show loading state
-    setTimeout(() => {
-      const success = login(selectedRole, password);
+    try {
+      // Login function now returns a Promise<boolean>
+      const success = await login(selectedRole, password);
+      
       if (success) {
         setOpen(false);
         setPassword('');
@@ -60,8 +61,12 @@ export function LoginDialog({ trigger }: LoginDialogProps) {
       } else {
         setError('كلمة المرور غير صحيحة');
       }
+    } catch (err) {
+      console.error('Login error:', err);
+      setError('حدث خطأ أثناء تسجيل الدخول');
+    } finally {
       setIsLoading(false);
-    }, 300);
+    }
   };
 
   const handleLogout = () => {
@@ -161,7 +166,7 @@ export function LoginDialog({ trigger }: LoginDialogProps) {
             </Button>
 
             <p className="text-xs text-muted-foreground text-center">
-              كلمات المرور الافتراضية: قادة (قادة123) / عميد الفوج (leader123) / مدير النظام (admin123)
+              كلمات المرور الافتراضية موجودة في الوثائق المرفقة
             </p>
           </form>
         )}
